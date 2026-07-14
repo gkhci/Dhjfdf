@@ -6,26 +6,26 @@ import time
 import re
 import uuid
 from datetime import datetime, timedelta
-from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton, ReplyKeyboardMarkup, KeyboardButton
-import threading
+from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
 import os
 
 # ==========================================
-# 🔧 تنظیمات ربات
+# 🔧 تنظیمات ربات (از Environment Variables)
 # ==========================================
-BOT_TOKEN = "8938786384:AAGdBhGxAyXjjLvtQqohuXiZfMeWdzdmNns"  #  @BotFather بگیر
-ADMIN_ID = 8916314219  # آیدی عددی تلگرامت
-
-PANEL_URL = "http://آی‌پی_سرور:8000"  # آدرس پنل REZA GROOTZ
-PANEL_PASSWORD = "reza grootz"  # رمز پنل
+PANEL_NAME = "REZA GROOTZ"
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "8938786384:AAGdBhGxAyXjjLvtQqohuXiZfMeWdzdmNns")
+ADMIN_ID = int(os.environ.get("ADMIN_ID", 8916314219))
+PANEL_URL = os.environ.get("PANEL_URL", "http://localhost:8000")
+PANEL_PASSWORD = os.environ.get("PANEL_PASSWORD", "reza grootz")
 
 bot = telebot.TeleBot(BOT_TOKEN)
 session = requests.Session()
 
 # ==========================================
-# 📦 دیتابیس ربات
+# 📦 دیتابیس
 # ==========================================
-db = sqlite3.connect("reza_bot.db", check_same_thread=False)
+DB_FILE = "/data/reza_bot.db" if os.path.isdir("/data") else "reza_bot.db"
+db = sqlite3.connect(DB_FILE, check_same_thread=False)
 cursor = db.cursor()
 
 cursor.execute("""
@@ -59,7 +59,6 @@ db.commit()
 # ==========================================
 
 def login_panel():
-    """ورود به پنل و دریافت کوکی"""
     url = f"{PANEL_URL}/api/login"
     data = {"password": PANEL_PASSWORD}
     try:
@@ -71,7 +70,6 @@ def login_panel():
         return None
 
 def get_links():
-    """دریافت لیست همه اینباندها"""
     cookies = login_panel()
     if not cookies:
         return None
@@ -82,7 +80,6 @@ def get_links():
     return None
 
 def create_inbound(label, limit_gb, days, max_ips=0):
-    """ساخت اینباند جدید"""
     cookies = login_panel()
     if not cookies:
         return None
@@ -100,7 +97,6 @@ def create_inbound(label, limit_gb, days, max_ips=0):
     return None
 
 def toggle_link(uuid, active):
-    """فعال/غیرفعال کردن اینباند"""
     cookies = login_panel()
     if not cookies:
         return False
@@ -110,7 +106,6 @@ def toggle_link(uuid, active):
     return res.status_code == 200
 
 def delete_link(uuid):
-    """حذف اینباند"""
     cookies = login_panel()
     if not cookies:
         return False
@@ -119,7 +114,6 @@ def delete_link(uuid):
     return res.status_code == 200
 
 def reset_usage(uuid):
-    """بازنشانی مصرف"""
     cookies = login_panel()
     if not cookies:
         return False
@@ -129,7 +123,6 @@ def reset_usage(uuid):
     return res.status_code == 200
 
 def get_stats():
-    """دریافت آمار پنل"""
     cookies = login_panel()
     if not cookies:
         return None
@@ -140,11 +133,10 @@ def get_stats():
     return None
 
 # ==========================================
-# ⌨️ کیبوردهای ربات
+# ⌨️ کیبوردها
 # ==========================================
 
 def main_menu():
-    """منوی اصلی"""
     markup = InlineKeyboardMarkup(row_width=2)
     markup.add(
         InlineKeyboardButton("📊 آمار پنل", callback_data="stats"),
@@ -159,7 +151,6 @@ def main_menu():
     return markup
 
 def user_menu():
-    """منوی کاربران عادی"""
     markup = InlineKeyboardMarkup(row_width=2)
     markup.add(
         InlineKeyboardButton("📥 اشتراک من", callback_data="my_sub"),
@@ -169,16 +160,14 @@ def user_menu():
     return markup
 
 # ==========================================
-# 📝 هندلرهای ربات
+# 📝 هندلرها
 # ==========================================
 
 @bot.message_handler(commands=['start'])
 def start(message):
-    """دستور start"""
     user_id = message.chat.id
     username = message.chat.username or "Unknown"
     
-    # ذخیره کاربر در دیتابیس
     cursor.execute("INSERT OR IGNORE INTO users (telegram_id, username, created_at) VALUES (?, ?, ?)",
                    (user_id, username, datetime.now().isoformat()))
     db.commit()
@@ -199,42 +188,28 @@ def start(message):
 
 @bot.callback_query_handler(func=lambda call: True)
 def handle_callback(call):
-    """مدیریت دکمه‌ها"""
     if call.message.chat.id != ADMIN_ID and call.data not in ['my_sub', 'my_status', 'help']:
         bot.answer_callback_query(call.id, "⛔ دسترسی غیرمجاز!")
         return
     
     if call.data == "stats":
         show_stats(call.message)
-    
     elif call.data == "users":
         show_users(call.message)
-    
     elif call.data == "create":
         bot.send_message(call.message.chat.id, "📝 **ساخت کاربر جدید**\n\nلطفاً مشخصات رو وارد کن:\n\n`/create [نام] [حجم_GB] [روز]`\n\nمثال: `/create Reza 15 30`")
-    
     elif call.data == "top":
         show_top_users(call.message)
-    
     elif call.data == "clean_ip":
         bot.send_message(call.message.chat.id, "🌐 **آی‌پی تمیز**\n\nبرای افزودن آی‌پی جدید:\n`/addaddr [آی‌پی_یا_دامنه]`\n\nمثال: `/addaddr cf.example.com`")
-    
     elif call.data == "settings":
         show_settings(call.message)
-    
     elif call.data == "my_sub":
         show_my_subscription(call.message)
-    
     elif call.data == "my_status":
         show_my_status(call.message)
-    
     elif call.data == "help":
         show_help(call.message)
-    
-    elif call.data == "refresh":
-        bot.answer_callback_query(call.id, "🔄 در حال بروزرسانی...")
-        handle_callback(call)  # دوباره اجرا
-    
     elif call.data == "back":
         if call.message.chat.id == ADMIN_ID:
             bot.edit_message_text("🔙 بازگشت به منوی اصلی", call.message.chat.id, call.message.message_id, reply_markup=main_menu())
@@ -242,11 +217,10 @@ def handle_callback(call):
             bot.edit_message_text("🔙 بازگشت به منوی اصلی", call.message.chat.id, call.message.message_id, reply_markup=user_menu())
 
 # ==========================================
-# 📊 توابع نمایش اطلاعات
+# 📊 توابع نمایش
 # ==========================================
 
 def show_stats(message):
-    """نمایش آمار پنل"""
     stats = get_stats()
     if not stats:
         bot.send_message(message.chat.id, "❌ خطا در دریافت آمار!", reply_markup=main_menu())
@@ -266,7 +240,6 @@ def show_stats(message):
     bot.send_message(message.chat.id, text, parse_mode="Markdown", reply_markup=main_menu())
 
 def show_users(message):
-    """نمایش لیست کاربران"""
     links = get_links()
     if not links:
         bot.send_message(message.chat.id, "❌ خطا در دریافت لیست!", reply_markup=main_menu())
@@ -279,18 +252,16 @@ def show_users(message):
     text = "👥 **لیست کاربران:**\n\n"
     for i, link in enumerate(links, 1):
         status = "✅" if link['active'] else "❌"
-        used = link['used_bytes'] / (1024**3)  # تبدیل به GB
+        used = link['used_bytes'] / (1024**3)
         limit = link['limit_bytes'] / (1024**3)
         limit_str = f"{limit:.1f}GB" if limit > 0 else "∞"
         text += f"{i}. {link['label']} | {status} | {used:.1f}GB / {limit_str}\n"
     
-    # ارسال با دکمه بازگشت
     markup = InlineKeyboardMarkup()
     markup.add(InlineKeyboardButton("🔙 بازگشت", callback_data="back"))
     bot.send_message(message.chat.id, text, reply_markup=markup)
 
 def show_top_users(message):
-    """نمایش پرمصرف‌ترین‌ها"""
     links = get_links()
     if not links:
         bot.send_message(message.chat.id, "❌ خطا در دریافت لیست!", reply_markup=main_menu())
@@ -310,7 +281,6 @@ def show_top_users(message):
     bot.send_message(message.chat.id, text, reply_markup=markup)
 
 def show_my_subscription(message):
-    """نمایش اشتراک کاربر"""
     user_id = message.chat.id
     cursor.execute("SELECT * FROM subscriptions WHERE user_id = ? AND status = 'active'", (user_id,))
     subs = cursor.fetchall()
@@ -331,7 +301,6 @@ def show_my_subscription(message):
     bot.send_message(message.chat.id, text, parse_mode="Markdown", reply_markup=user_menu())
 
 def show_my_status(message):
-    """نمایش وضعیت کاربر"""
     user_id = message.chat.id
     cursor.execute("SELECT * FROM users WHERE telegram_id = ?", (user_id,))
     user = cursor.fetchone()
@@ -350,7 +319,6 @@ def show_my_status(message):
     bot.send_message(message.chat.id, text, reply_markup=user_menu())
 
 def show_settings(message):
-    """نمایش تنظیمات"""
     text = """
 ⚙️ **تنظیمات ربات**
 
@@ -372,7 +340,6 @@ def show_settings(message):
     bot.send_message(message.chat.id, text, parse_mode="Markdown", reply_markup=main_menu())
 
 def show_help(message):
-    """نمایش راهنما"""
     text = """
 🔄 **راهنمای ربات**
 
@@ -403,7 +370,6 @@ def show_help(message):
 
 @bot.message_handler(commands=['create'])
 def create_user(message):
-    """ساخت کاربر جدید"""
     if message.chat.id != ADMIN_ID:
         bot.reply_to(message, "⛔ دسترسی غیرمجاز!")
         return
@@ -421,13 +387,11 @@ def create_user(message):
         bot.reply_to(message, "❌ حجم و روز باید عدد باشند!")
         return
     
-    # ساخت کاربر در پنل
     result = create_inbound(label, limit_gb, days)
     if not result:
         bot.reply_to(message, "❌ خطا در ساخت کاربر!")
         return
     
-    # ذخیره در دیتابیس
     cursor.execute("""
         INSERT INTO subscriptions (user_id, inbound_uuid, label, link, expiry, traffic_limit, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -447,7 +411,6 @@ def create_user(message):
 
 @bot.message_handler(commands=['enable', 'disable'])
 def toggle_user(message):
-    """فعال/غیرفعال کردن کاربر"""
     if message.chat.id != ADMIN_ID:
         bot.reply_to(message, "⛔ دسترسی غیرمجاز!")
         return
@@ -463,7 +426,6 @@ def toggle_user(message):
         bot.reply_to(message, "❌ خطا در دریافت لیست!")
         return
     
-    # پیدا کردن کاربر
     target = None
     for link in links:
         if link['label'].lower() == label.lower():
@@ -474,7 +436,6 @@ def toggle_user(message):
         bot.reply_to(message, f"❌ کاربر «{label}» پیدا نشد!")
         return
     
-    # تغییر وضعیت
     active = message.text.startswith('/enable')
     if toggle_link(target['uuid'], active):
         status = "فعال" if active else "غیرفعال"
@@ -484,7 +445,6 @@ def toggle_user(message):
 
 @bot.message_handler(commands=['reset'])
 def reset_user(message):
-    """بازنشانی مصرف کاربر"""
     if message.chat.id != ADMIN_ID:
         bot.reply_to(message, "⛔ دسترسی غیرمجاز!")
         return
@@ -517,7 +477,6 @@ def reset_user(message):
 
 @bot.message_handler(commands=['delete'])
 def delete_user(message):
-    """حذف کاربر"""
     if message.chat.id != ADMIN_ID:
         bot.reply_to(message, "⛔ دسترسی غیرمجاز!")
         return
@@ -552,7 +511,6 @@ def delete_user(message):
 
 @bot.message_handler(commands=['addaddr'])
 def add_addr(message):
-    """افزودن آی‌پی تمیز"""
     if message.chat.id != ADMIN_ID:
         bot.reply_to(message, "⛔ دسترسی غیرمجاز!")
         return
@@ -578,7 +536,6 @@ def add_addr(message):
 
 @bot.message_handler(commands=['sub'])
 def get_sub(message):
-    """دریافت لینک اشتراک"""
     parts = message.text.split()
     if len(parts) < 2:
         bot.reply_to(message, "❌ فرمت: `/sub [نام]`", parse_mode="Markdown")
@@ -600,11 +557,12 @@ def get_sub(message):
         bot.reply_to(message, f"❌ کاربر «{label}» پیدا نشد!")
         return
     
-    sub_url = f"https://{PANEL_URL.replace('http://', '').replace('https://', '').split(':')[0]}/sub/{target['uuid']}"
+    domain = PANEL_URL.replace('http://', '').replace('https://', '').split(':')[0]
+    sub_url = f"https://{domain}/sub/{target['uuid']}"
     bot.reply_to(message, f"🔗 لینک اشتراک `{label}`:\n`{sub_url}`", parse_mode="Markdown")
 
 # ==========================================
-# 🚀 اجرای ربات
+# 🚀 اجرا
 # ==========================================
 
 if __name__ == "__main__":
