@@ -13,7 +13,7 @@ import os
 # 🔧 تنظیمات ربات (از Environment Variables)
 # ==========================================
 PANEL_NAME = "REZA GROOTZ"
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "8938786384:AAGdBhGxAyXjjLvtQqohuXiZfMeWdzdmNns")
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "8793482183:AAEGUa7ZEURP26N34DzKvrudnndC3q7apBk")
 ADMIN_ID = int(os.environ.get("ADMIN_ID", 8916314219))
 PANEL_URL = os.environ.get("PANEL_URL", "http://localhost:8000")
 PANEL_PASSWORD = os.environ.get("PANEL_PASSWORD", "reza grootz")
